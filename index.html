@@ -23,6 +23,7 @@ small{color:#666}
  <b>Settings</b> <small>(saved only in this browser on your device)</small>
  <div class="row"><input id="key" type="password" placeholder="Gemini API key" style="flex:1;min-width:200px">
  <input id="model" style="width:150px" title="Turn model (fast)" placeholder="fast model"><input id="fb" style="width:150px" title="Fallback model" placeholder="fallback model"><button id="save">Save</button></div>
+ <div class="row"><input id="about" style="flex:1;min-width:200px" placeholder="About me (optional, sent to Google with each request)"></div>
  <div class="row"><label>Voice: <select id="ttsmode"><option value="browser">Browser voice (reliable)</option><option value="gemini">Gemini voice (better, untested)</option><option value="off">Off</option></select></label>
  <label>Target: <select id="target"><option>B1</option><option selected>B2</option></select></label>
  <button class="s" id="exp">Export progress</button><button class="s" id="imp">Import</button></div>
@@ -43,7 +44,7 @@ let S=Object.assign({key:'',model:'gemini-3.5-flash-lite',fallback:'gemini-3.8-f
 if((S.ver||0)<VER){S.model='gemini-3.5-flash-lite';S.fallback='gemini-3.8-flash';S.ver=VER;localStorage.setItem(K,JSON.stringify(S))}
 const save=()=>localStorage.setItem(K,JSON.stringify(S));
 let msgs=[];let audioCtx=null;
-$('key').value=S.key;$('model').value=S.model;$('fb').value=S.fallback;$('ttsmode').value=S.ttsmode;
+$('key').value=S.key;$('about').value=S.about||'';$('model').value=S.model;$('fb').value=S.fallback;$('ttsmode').value=S.ttsmode;
 const esc=t=>String(t).replace(/</g,'&lt;');
 function render(){
  $('lvl').textContent='Level: '+(S.level||'not assessed');
@@ -52,8 +53,8 @@ function render(){
  (S.history.length?`<small>Sessions: ${S.history.length}. Last: ${esc(S.history.at(-1).date)}</small>`:'');
 }
 function add(cls,t){const d=document.createElement('div');d.className='m '+cls;d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
-const ctxInfo=()=>`Goal: ${$('target').value} (CEFR). Estimated level: ${S.level||'unknown'}. Skill scores: ${JSON.stringify(S.skills)}. Recent sessions: ${JSON.stringify(S.history.slice(-3))}. Today's plan: ${S.plan||'none yet'}.`;
-const who='You are a friendly, patient SPEAKING coach for Mohamed, an Egyptian Arabic speaker (mechanical engineer, HVAC and green buildings, football).';
+const ctxInfo=()=>`${S.about?'About the learner (written by the learner): '+S.about+'. ':''}Goal: ${$('target').value} (CEFR). Estimated level: ${S.level||'unknown'}. Skill scores: ${JSON.stringify(S.skills)}. Recent sessions: ${JSON.stringify(S.history.slice(-3))}. Today's plan: ${S.plan||'none yet'}.`;
+const who='You are a friendly, patient SPEAKING coach for an English learner.';
 const sys=()=>`${who} ${ctxInfo()}
 The user speaks to you; you receive his AUDIO. Reply ONLY as JSON with exactly these keys: {"transcript":"exactly what you heard, word for word","reply":"your spoken reply: 1-3 short sentences at his level ending with ONE question","feedback":["up to 3 short strings: grammar fixes (give the corrected sentence), word choice, and pronunciation or stress problems you actually heard (name the word and how to say it). Use an empty array if nothing important. If audio was unclear say so, never invent mistakes."]}.
 "feedback" must be a JSON array of strings. Answer the LATEST audio only.
@@ -210,7 +211,7 @@ $('start').onclick=async()=>{
  try{const r=parseTurn(await llm(histForModel(),sys(),{schema:TURN_SCHEMA,signal:sig}));if(id!==turn)return;msgs.push({role:'model',t:r.reply});add('a',r.reply);$('st').textContent='';setBusy(false);await speak(r.reply,sig)}
  catch(e){if(id!==turn)return;$('st').textContent=e.cancelled?'Cancelled.':'Error: '+(e.message||e)}
  finally{if(id===turn)setBusy(false)}};
-$('save').onclick=()=>{S.key=$('key').value.trim();S.model=$('model').value.trim()||'gemini-3.5-flash-lite';S.fallback=$('fb').value.trim();save();$('st').textContent='Saved.'};
+$('save').onclick=()=>{S.key=$('key').value.trim();S.model=$('model').value.trim()||'gemini-3.5-flash-lite';S.fallback=$('fb').value.trim();S.about=$('about').value.trim().slice(0,500);save();$('st').textContent='Saved.'};
 $('end').onclick=async()=>{
  if(live)stopLive();
  if(msgs.length<4){$('st').textContent='Speak a few turns first.';return}
