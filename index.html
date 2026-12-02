@@ -14,6 +14,7 @@ main{max-width:860px;margin:0 auto;padding:12px;display:grid;gap:12px}
 input,select{font:inherit;padding:8px;border:1px solid #ccc;border-radius:6px}
 button{font:inherit;padding:8px 12px;border:0;border-radius:6px;background:#1f3a5f;color:#fff;cursor:pointer}
 button.s{background:#777}button:disabled{opacity:.6}#mic.busy{background:#b9770e}#live.on{background:#c0392b}#mic{font-size:1.6em;padding:14px 26px;border-radius:40px;background:#2e8b57}#mic.rec{background:#c0392b}
+.rep h4{margin:10px 0 4px}.rep ul{margin:4px 0;padding-left:20px}.chip{display:inline-block;background:#1f3a5f;color:#fff;border-radius:12px;padding:2px 10px;margin:2px;font-size:.9em}.rep table{border-collapse:collapse;width:100%}.rep td,.rep th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;vertical-align:top;font-size:.93em}
 .bar{background:#ddd;border-radius:6px;height:10px}.bar i{display:block;height:10px;border-radius:6px;background:#2e8b57}
 small{color:#666}
 </style></head><body>
@@ -23,28 +24,29 @@ small{color:#666}
  <b>Settings</b> <small>(saved only in this browser on your device)</small>
  <div class="row"><input id="key" type="password" placeholder="Gemini API key" style="flex:1;min-width:200px">
  <input id="model" style="width:150px" title="Turn model (fast)" placeholder="fast model"><input id="fb" style="width:150px" title="Fallback model" placeholder="fallback model"><button id="save">Save</button></div>
- <div class="row"><input id="about" style="flex:1;min-width:200px" placeholder="About me (optional, sent to Google with each request)"></div>
+ <div class="row"><input id="about" style="flex:1;min-width:200px" placeholder="About me (optional, sent to Google with each request)"><input id="liveModel" style="width:170px" title="Live model" placeholder="live model"></div>
  <div class="row"><label>Voice: <select id="ttsmode"><option value="browser">Browser voice (reliable)</option><option value="gemini">Gemini voice (better, untested)</option><option value="off">Off</option></select></label>
  <label>Target: <select id="target"><option>B1</option><option selected>B2</option></select></label>
  <button class="s" id="exp">Export progress</button><button class="s" id="imp">Import</button></div>
 </div>
 <div class="card"><b>Today's plan</b><div id="plan"><small>No plan yet. Press "Start session".</small></div><div id="skills"></div></div>
+<div class="card rep" id="report" style="display:none"></div>
 <div class="card"><div id="chat"></div>
 <div class="row" style="justify-content:center"><button id="mic">🎤 Tap to speak</button></div>
 <div class="row" style="justify-content:center"><button class="s" id="cap">📱 Mic blocked? Record with phone recorder</button><input type="file" id="capf" accept="audio/*" capture style="display:none"></div>
 <div class="row" style="justify-content:center"><button id="live" style="background:#6b3fa0">🎧 Live conversation (beta)</button></div>
-<div class="row"><button id="start">Start session</button><button class="s" id="end">End session &amp; update level/plan</button><button class="s" id="stop">Stop voice</button></div>
+<div class="row"><button id="start">Start session</button><button id="end" style="background:#1f6f8b">📊 End session &amp; CEFR assessment</button><button class="s" id="stop">Stop voice</button></div>
 <small id="st"></small><br><small id="lnote">Live mode: use headphones. On the free Gemini tier, Google may use what you send (including your voice) to improve its products.</small></div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const K='eng_tutor_v2';
-const VER=5;
-let S=Object.assign({key:'',model:'gemini-3.5-flash-lite',fallback:'gemini-3.8-flash',ttsmode:'browser',level:null,skills:{},plan:'',history:[],ver:0},JSON.parse(localStorage.getItem(K)||'{}'));
+const VER=6;
+let S=Object.assign({key:'',model:'gemini-3.5-flash-lite',fallback:'gemini-3.8-flash',ttsmode:'browser',level:null,skills:{},plan:'',history:[],assess:[],cur:[],liveModel:'gemini-3.8-live',ver:0},JSON.parse(localStorage.getItem(K)||'{}'));
 if((S.ver||0)<VER){S.model='gemini-3.5-flash-lite';S.fallback='gemini-3.8-flash';S.ver=VER;localStorage.setItem(K,JSON.stringify(S))}
 const save=()=>localStorage.setItem(K,JSON.stringify(S));
 let msgs=[];let audioCtx=null;
-$('key').value=S.key;$('about').value=S.about||'';$('model').value=S.model;$('fb').value=S.fallback;$('ttsmode').value=S.ttsmode;
+$('key').value=S.key;$('about').value=S.about||'';$('liveModel').value=S.liveModel||'gemini-3.8-live';$('model').value=S.model;$('fb').value=S.fallback;$('ttsmode').value=S.ttsmode;
 const esc=t=>String(t).replace(/</g,'&lt;');
 function render(){
  $('lvl').textContent='Level: '+(S.level||'not assessed');
@@ -53,12 +55,13 @@ function render(){
  (S.history.length?`<small>Sessions: ${S.history.length}. Last: ${esc(S.history.at(-1).date)}</small>`:'');
 }
 function add(cls,t){const d=document.createElement('div');d.className='m '+cls;d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
-const ctxInfo=()=>`${S.about?'About the learner (written by the learner): '+S.about+'. ':''}Goal: ${$('target').value} (CEFR). Estimated level: ${S.level||'unknown'}. Skill scores: ${JSON.stringify(S.skills)}. Recent sessions: ${JSON.stringify(S.history.slice(-3))}. Today's plan: ${S.plan||'none yet'}.`;
+const ctxInfo=()=>`${S.about?'About the learner (written by the learner): '+S.about+'. ':''}Goal: ${$('target').value} (CEFR). Estimated level: ${S.level||'unknown'}. Skill scores: ${JSON.stringify(S.skills)}. Recent sessions: ${JSON.stringify(S.history.slice(-3))}. Today's plan: ${S.plan||'none yet'}.${(S.assess&&S.assess.length)?' Known weaknesses: '+JSON.stringify(S.assess.at(-1).weaknesses)+'.':''}`;
+const ELICIT_=' To assess CEFR level fairly, vary the tasks across the session: simple personal questions, describing a place or routine, narrating something in the past, giving and defending an opinion, a hypothetical (what would happen if...), and explaining a process or comparing options. Use neutral everyday topics and never assume anything about the learner beyond what he says in this session.';
 const who='You are a friendly, patient SPEAKING coach for an English learner.';
 const sys=()=>`${who} ${ctxInfo()}
 The user speaks to you; you receive his AUDIO. Reply ONLY as JSON with exactly these keys: {"transcript":"exactly what you heard, word for word","reply":"your spoken reply: 1-3 short sentences at his level ending with ONE question","feedback":["up to 3 short strings: grammar fixes (give the corrected sentence), word choice, and pronunciation or stress problems you actually heard (name the word and how to say it). Use an empty array if nothing important. If audio was unclear say so, never invent mistakes."]}.
 "feedback" must be a JSON array of strings. Answer the LATEST audio only.
-If level is unknown run a placement: about 10 spoken questions from easy to hard (introduce yourself, past, future plans, opinion, describe a process from his work, explain a problem). Never claim an official CEFR/IELTS result, only an estimate. Pronunciation feedback is approximate because you hear compressed audio.`;
+If level is unknown run a placement: about 10 spoken questions from easy to hard (introduce yourself, past, future plans, opinion, describe a process from his work, explain a problem). Never claim an official CEFR/IELTS result, only an estimate. Pronunciation feedback is approximate because you hear compressed audio.${ELICIT_}`;
 const TURN_SCHEMA={type:'OBJECT',properties:{transcript:{type:'STRING'},reply:{type:'STRING'},feedback:{type:'ARRAY',items:{type:'STRING'}}},required:['transcript','reply','feedback']};
 function wav(buf){const sr=16000,ch=buf.getChannelData(0),n=ch.length,ab=new ArrayBuffer(44+n*2),v=new DataView(ab);
  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
@@ -169,17 +172,17 @@ function cancelTurn(msg){
  stopVoice();setBusy(false);if(msg)$('st').textContent=msg}
 function dropPending(){if(pendingMsg){const i=msgs.indexOf(pendingMsg);if(i>=0)msgs.splice(i,1);pendingMsg=null}}
 function beginTurn(){if(ctl)ctl.abort();dropPending();stopVoice();ctl=new AbortController();return++turn}
-async function handleAudio(blob){
+async function handleAudio(blob,dur){
  const id=beginTurn(),sig=ctl.signal;setBusy(true);$('st').textContent='processing...';
  try{
   const au=await toAudio(blob);if(id!==turn)return;
-  const um={role:'user',audio:au.data,mime:au.mime,tr:''};msgs.push(um);pendingMsg=um;compact();
+  const um={role:'user',audio:au.data,mime:au.mime,tr:'',dur:dur||0,mic:true};msgs.push(um);pendingMsg=um;compact();
   const r=parseTurn(await llm(histForModel(),sys(),{schema:TURN_SCHEMA,signal:sig}));
   if(id!==turn)return;
-  um.tr=r.transcript||'';pendingMsg=null;add('u',r.transcript||'(audio)');
+  um.tr=r.transcript||'';um.words=wordsOf(um.tr).length;pendingMsg=null;add('u',r.transcript||'(audio)');
   if(r.feedback.length)add('f','Feedback:\n'+r.feedback.map(x=>'\u2022 '+x).join('\n'));
   msgs.push({role:'model',t:r.reply});add('a',r.reply);$('st').textContent='';setBusy(false);
-  await speak(r.reply,sig);
+  persist();await speak(r.reply,sig);
  }catch(e){
   if(id!==turn)return;
   dropPending();
@@ -188,17 +191,17 @@ async function handleAudio(blob){
 }
 function histForModel(){return msgs.map(m=>m.audio?{role:'user',parts:[{inlineData:{mimeType:m.mime||'audio/wav',data:m.audio}}]}:{role:m.role,parts:[{text:m.t}]})}
 // keep audio only for the last 2 user turns to save tokens; older turns use transcript
-function compact(){let k=0;for(let i=msgs.length-1;i>=0;i--){if(msgs[i].audio){if(++k>2){msgs[i]={role:'user',t:'(spoken) '+(msgs[i].tr||'')};}}}}
-let mr=null,chunks=[],stream=null;
+function compact(){let k=0;for(let i=msgs.length-1;i>=0;i--){if(msgs[i].audio){if(++k>2){msgs[i]={role:'user',t:'(spoken) '+(msgs[i].tr||''),tr:msgs[i].tr,dur:msgs[i].dur,words:msgs[i].words,mic:true};}}}}
+let mr=null,chunks=[],stream=null,t0=0;
 $('mic').onclick=async()=>{
  if(live){stopLive('Live conversation stopped.');return}
  if(busy){cancelTurn('Cancelled. Tap the mic and speak again.');return}
  if(mr){mr.stop();return}
  stopVoice();
  try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){$('st').textContent='Mic blocked ('+e.message+'). Use the button "Record with phone recorder" below, or open this page from an https link.';return}
- chunks=[];mr=new MediaRecorder(stream);
+ chunks=[];t0=Date.now();mr=new MediaRecorder(stream);
  mr.ondataavailable=e=>chunks.push(e.data);
- mr.onstop=()=>{stream.getTracks().forEach(t=>t.stop());const b=new Blob(chunks,{type:mr.mimeType});mr=null;$('mic').className='';$('mic').textContent='\ud83c\udfa4 Tap to speak';if(b.size>1500)handleAudio(b);else $('st').textContent='Too short, try again.'};
+ mr.onstop=()=>{const dur=(Date.now()-t0)/1000;stream.getTracks().forEach(t=>t.stop());const b=new Blob(chunks,{type:mr.mimeType});mr=null;$('mic').className='';$('mic').textContent='\ud83c\udfa4 Tap to speak';if(b.size>1500)handleAudio(b,dur);else $('st').textContent='Too short, try again.'};
  mr.start();$('mic').className='rec';$('mic').textContent='\u23f9 Tap when finished';$('st').textContent='listening...';
 };
 $('stop').onclick=()=>{stopVoice();if(live)stopLive('Live conversation stopped.')};
@@ -211,31 +214,100 @@ $('start').onclick=async()=>{
  try{const r=parseTurn(await llm(histForModel(),sys(),{schema:TURN_SCHEMA,signal:sig}));if(id!==turn)return;msgs.push({role:'model',t:r.reply});add('a',r.reply);$('st').textContent='';setBusy(false);await speak(r.reply,sig)}
  catch(e){if(id!==turn)return;$('st').textContent=e.cancelled?'Cancelled.':'Error: '+(e.message||e)}
  finally{if(id===turn)setBusy(false)}};
-$('save').onclick=()=>{S.key=$('key').value.trim();S.model=$('model').value.trim()||'gemini-3.5-flash-lite';S.fallback=$('fb').value.trim();S.about=$('about').value.trim().slice(0,500);save();$('st').textContent='Saved.'};
+$('save').onclick=()=>{S.key=$('key').value.trim();S.model=$('model').value.trim()||'gemini-3.5-flash-lite';S.fallback=$('fb').value.trim();S.about=$('about').value.trim().slice(0,500);S.liveModel=$('liveModel').value.trim()||'gemini-3.8-live';save();$('st').textContent='Saved.'};
+const BANDS=['A1','A2','B1','B2','C1','C2'];
+const bn=x=>{const m=String(x||'').toUpperCase().match(/[ABC][12]/);return m?m[0]:null};
+const bi=x=>BANDS.indexOf(bn(x));
+function wordsOf(t){return (String(t||'').toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g))||[]}
+function persist(){try{S.cur=msgs.filter(m=>m.t||m.tr).slice(-80).map(m=>({role:m.role,t:m.tr||m.t,tr:m.tr||'',dur:m.dur||0,words:m.words||0,pauses:m.pauses||0,live:!!m.live,mic:!!m.mic}));save()}catch(e){}}
+function restore(){if(!S.cur||!S.cur.length)return;msgs=S.cur.map(m=>({...m}));for(const m of msgs)add(m.role=='user'?'u':'a',m.t);$('st').textContent='Restored your last session ('+msgs.length+' messages). Press Start session for a new one.'}
+const FILL=/\b(um+|uh+|er+|erm|hmm+|you know|i mean|kind of|sort of|like)\b/g;
+function metrics(){
+ const U=msgs.filter(m=>m.role=='user'&&m.tr&&m.tr.trim());
+ const all=[];let spokenSec=0,spokenWords=0,pauses=0,fill=0,reps=0;
+ for(const m of U){const w=wordsOf(m.tr);all.push(...w);m.words=m.words||w.length;
+  fill+=(m.tr.toLowerCase().match(FILL)||[]).filter(x=>x!='like'&&x!='kind of'&&x!='sort of').length;
+  for(let i=1;i<w.length;i++)if(w[i]===w[i-1]&&w[i].length<6)reps++;
+  pauses+=m.pauses||0;
+  if(m.dur>=1.5&&m.words>=3){spokenSec+=m.dur;spokenWords+=m.words}}
+ const types=new Set(all),n=all.length;
+ const long=all.filter(w=>w.length>=8).length;
+ return{turns:U.length,words:n,wordsPerTurn:U.length?+(n/U.length).toFixed(1):0,
+  wpm:spokenSec>=5?Math.round(spokenWords/spokenSec*60):null,
+  fillersPer100:n?+(fill/n*100).toFixed(1):0,repeats:reps,pauses:pauses,
+  uniqueWords:types.size,rttr:n?+(types.size/Math.sqrt(n)).toFixed(2):0,
+  longWordPct:n?+(long/n*100).toFixed(1):0,shortTurns:U.filter(m=>wordsOf(m.tr).length<=4).length,
+  audioTurns:U.filter(m=>m.mic).length,liveTurns:U.filter(m=>m.live).length}}
+function stability(bands){
+ const v=bands.map(bi).filter(i=>i>=0);if(v.length<3)return null;
+ const mean=v.reduce((a,b)=>a+b,0)/v.length,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length);
+ const sorted=[...v].sort((a,b)=>a-b),med=sorted[Math.floor(sorted.length/2)];
+ const within=Math.round(v.filter(x=>Math.abs(x-med)<=0.5).length/v.length*100);
+ return{n:v.length,typical:BANDS[med],sd:+sd.toFixed(2),withinPct:within,label:sd<0.6?'consistent':sd<1.1?'somewhat variable':'very variable',low:BANDS[Math.min(...v)],high:BANDS[Math.max(...v)]}}
+const REPORT_PROMPT=(convo,M)=>`You are a certified examiner-style assessor using the CEFR (Common European Framework of Reference) descriptors for SPOKEN English. Assess ONLY the learner's turns below. The transcript may come from automatic speech recognition, so ignore punctuation, capitalization and spelling, and never penalise a mis-heard word. Do not assume anything about the learner beyond the transcript.
+Measured numbers (computed by the app; pauses and speed are approximate):
+${JSON.stringify(M)}
+Transcript (S = learner, T = tutor, numbered learner turns):
+${convo}
+
+Return JSON only with exactly these keys:
+{"overall":"A1|A2|B1|B2|C1|C2","confidence":"low|medium|high","evidence_note":"one sentence on how much evidence there was",
+"dimensions":{"fluency":{"band":"..","score":0-100,"note":"short","evidence":["short quote from S"]},"vocabulary":{...},"grammar":{...},"coherence":{...},"interaction":{...},"pronunciation":{"band":"..or null","score":0-100 or null,"note":"say if audio was not available, then null"}},
+"turn_bands":["CEFR band for each learner turn in order, judged on that turn alone"],
+"strengths":["3 specific strengths with a short quote"],
+"weaknesses":["3 to 5 specific weaknesses, most important first"],
+"top_errors":[{"said":"learner's words","better":"corrected","type":"grammar|word choice|preposition|tense|article|other"}],
+"next_level_gap":"2 sentences: what separates this learner from the next band",
+"plan":"tomorrow's SPEAKING plan: 3 short activities with minutes, aimed at ${$('target').value} and at the weaknesses above"}
+Be conservative. Say "low" confidence when there are fewer than 6 learner turns or the turns are very short. This is an estimate, not an official CEFR, IELTS or TOEFL result.`;
+function renderReport(r){
+ const box=$('report');if(!r){box.style.display='none';return}
+ const L=l=>'<ul>'+(l||[]).map(x=>'<li>'+esc(asText(x))+'</li>').join('')+'</ul>';
+ const d=r.dimensions||{},M=r.metrics||{},st=r.stability;
+ let h='<b>Assessment report</b> <small>'+esc(r.date||'')+'</small><div style="margin:6px 0"><span class="chip" style="font-size:1.2em">'+esc(r.overall||'?')+'</span> <small>confidence: '+esc(r.confidence||'?')+'. '+esc(r.evidence_note||'')+'</small></div>';
+ h+='<table><tr><th>Skill</th><th>CEFR</th><th>Score</th><th>Notes</th></tr>'+Object.entries(d).map(([k,v])=>v&&typeof v=='object'?`<tr><td>${esc(k)}</td><td>${esc(v.band||'n/a')}</td><td>${v.score==null?'n/a':+v.score}</td><td>${esc(asText(v.note))}${(v.evidence&&v.evidence[0])?'<br><small>"'+esc(asText(v.evidence[0]))+'"</small>':''}</td></tr>`:'').join('')+'</table>';
+ h+='<h4>Stability (how consistent your level is across turns)</h4>'+(st?`<div>${esc(st.label)}: typical ${esc(st.typical)}, range ${esc(st.low)} to ${esc(st.high)}, ${st.withinPct}% of turns at your typical level (${st.n} turns).</div><small>Low spread means you produce the same level reliably. A wide spread means you can do more than you show, so the work is consistency under pressure.</small>`:'<small>Need at least 3 judged turns.</small>');
+ if(r.trend)h+='<div><small>'+esc(r.trend)+'</small></div>';
+ h+='<h4>Measured speech</h4><small>'+[M.turns+' turns, '+M.words+' words ('+M.wordsPerTurn+' per turn)',M.wpm?M.wpm+' words per minute (approximate, native pace is about 120-150)':'speed: not enough timed speech',M.fillersPer100+' fillers per 100 words',M.repeats+' immediate word repeats',M.pauses?M.pauses+' long pauses (live mode)':'',M.uniqueWords+' different words, richness index '+M.rttr,M.longWordPct+'% longer words (8+ letters)'].filter(Boolean).map(esc).join('<br>')+'</small>';
+ h+='<h4>Strengths</h4>'+L(r.strengths)+'<h4>Weaknesses</h4>'+L(r.weaknesses);
+ if(r.top_errors&&r.top_errors.length)h+='<h4>Your most common errors</h4>'+L(r.top_errors.map(e=>(e&&typeof e=='object')?`"${asText(e.said)}" -> "${asText(e.better)}" (${asText(e.type)})`:e));
+ if(r.next_level_gap)h+='<h4>What separates you from the next level</h4><div>'+esc(asText(r.next_level_gap))+'</div>';
+ h+='<small><br>Estimate from a short chat, not an official CEFR/IELTS result. '+(M.audioTurns?'Pronunciation is judged from compressed audio of recorded turns only.':'Pronunciation could not be judged (live transcripts have no audio).')+'</small>';
+ box.innerHTML=h;box.style.display='block';box.scrollIntoView({behavior:'smooth'})}
 $('end').onclick=async()=>{
  if(live)stopLive();
- if(msgs.length<4){$('st').textContent='Speak a few turns first.';return}
- const id=beginTurn(),sig=ctl.signal;$('st').textContent='updating level and plan...';
+ const U=msgs.filter(m=>m.role=='user'&&(m.tr||'').trim());
+ if(U.length<3){$('st').textContent='Speak at least 3 turns first (6 or more gives a reliable estimate).';return}
+ const id=beginTurn(),sig=ctl.signal;$('st').textContent='running CEFR assessment (up to 40 s)...';
  try{
-  const convo=msgs.map(m=>`${m.role=='user'?'Student':'Tutor'}: ${m.audio?'(spoken) ':''}${m.tr||m.t||''}`).join('\n');
-  const p=`Session transcript:\n${convo}\n\nReturn JSON only: {"level":"A2|B1|B2|C1 estimate","skills":{"speaking":0-100,"fluency":0-100,"pronunciation":0-100,"vocabulary":0-100,"grammar":0-100},"summary":"2 sentences","mistakes":["recurring mistakes"],"plan":"tomorrow's SPEAKING plan: 3 short activities with minutes, aimed at ${$('target').value}"}. Be conservative; if little evidence, say so.`;
-  const r=extractObj(await llm([{role:'user',parts:[{text:p}]}],sys(),{signal:sig,model:S.fallback||S.model,fb:S.model,think:'low',t1:30000,t2:30000}));
+  let n=0;const convo=msgs.filter(m=>m.tr||m.t).map(m=>m.role=='user'?`S${++n}: ${m.tr||m.t}`:`T: ${m.t}`).join('\n');
+  const M=metrics();
+  const r=extractObj(await llm([{role:'user',parts:[{text:REPORT_PROMPT(convo,M)}]}],`${who} You assess spoken English against CEFR descriptors. Output JSON only.`,{signal:sig,model:S.fallback||S.model,fb:S.model,think:'medium',t1:40000,t2:40000}));
   if(id!==turn)return;
-  if(!r)throw new Error('Could not read the analysis, try again');
-  S.level=asText(r.level)||S.level;S.skills=(r.skills&&typeof r.skills==='object')?r.skills:S.skills;S.plan=Array.isArray(r.plan)?r.plan.join('\n'):asText(r.plan);
-  S.history.push({date:new Date().toISOString().slice(0,10),level:S.level,skills:S.skills,summary:asText(r.summary),mistakes:r.mistakes});
-  save();render();$('st').textContent='Updated. '+asText(r.summary);
+  if(!r||!bn(r.overall))throw new Error('Could not read the assessment, try again');
+  const tb=flat(r.turn_bands).map(bn).filter(Boolean);
+  r.metrics=M;r.stability=stability(tb);r.date=new Date().toISOString().slice(0,16).replace('T',' ');r.overall=bn(r.overall);
+  const prev=(S.assess||[]).slice(-3).map(a=>a.overall);
+  if(prev.length)r.trend='Previous assessments: '+prev.join(', ')+'. Now: '+r.overall+'.';
+  const sc=k=>{const v=r.dimensions&&r.dimensions[k]&&+r.dimensions[k].score;return isFinite(v)&&v>0?Math.round(v):undefined};
+  S.level=r.overall;S.skills=Object.fromEntries(Object.entries({fluency:sc('fluency'),vocabulary:sc('vocabulary'),grammar:sc('grammar'),coherence:sc('coherence'),interaction:sc('interaction'),pronunciation:sc('pronunciation')}).filter(([k,v])=>v!==undefined));
+  S.plan=Array.isArray(r.plan)?r.plan.join('\n'):asText(r.plan);
+  const keep={date:r.date,overall:r.overall,confidence:r.confidence,dimensions:Object.fromEntries(Object.entries(r.dimensions||{}).map(([k,v])=>[k,v&&v.band])),stability:r.stability,metrics:M,strengths:flat(r.strengths).slice(0,5),weaknesses:flat(r.weaknesses).slice(0,5),top_errors:r.top_errors||[]};
+  S.assess=(S.assess||[]).concat([keep]).slice(-20);
+  S.history.push({date:r.date.slice(0,10),level:S.level,skills:S.skills,summary:asText(r.evidence_note),mistakes:flat(r.weaknesses).slice(0,3)});
+  S.history=S.history.slice(-30);S.lastReport=r;
+  save();render();renderReport(r);$('st').textContent='Assessment ready (see the report above).';
  }catch(e){if(id===turn)$('st').textContent=e.cancelled?'Cancelled.':'Error: '+(e.message||e)}
 };
 $('exp').onclick=()=>{const d={...S,key:''};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));a.download='english-progress.json';a.click()};
 $('imp').onclick=()=>{const i=document.createElement('input');i.type='file';i.onchange=async()=>{const d=JSON.parse(await i.files[0].text());S={...S,...d,key:S.key};save();render()};i.click()};
 
 /* ---------- Live conversation (Gemini Live API over WebSocket), opt-in beta ---------- */
-const LIVE_MODEL='gemini-3.8-live';
+const liveModelName=()=>S.liveModel||'gemini-3.8-live';
 const LIVE_URL='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=';
 let live=null;
 const liveSys=()=>`${who} ${ctxInfo()}
-This is a LIVE voice conversation. Speak English only, in short natural turns (1-2 sentences), then stop and let him talk. Ask one question at a time. Fix only the most important mistake per turn: repeat his sentence correctly in passing, and name a mispronounced word only when you clearly heard it. If level is unknown, run a friendly placement from easy to hard questions. Never claim an official CEFR/IELTS result. If he stops mid-sentence, wait for him.`;
+This is a LIVE voice conversation. Speak English only, in short natural turns (1-2 sentences), then stop and let him talk. Ask one question at a time. Fix only the most important mistake per turn: repeat his sentence correctly in passing, and name a mispronounced word only when you clearly heard it. If level is unknown, run a friendly placement from easy to hard questions. Never claim an official CEFR/IELTS result. If he stops mid-sentence, wait for him.${ELICIT_}`;
 function b64(u8){let b='';for(let i=0;i<u8.length;i+=0x8000)b+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(b)}
 async function startLive(){
  if(!S.key){alert('Add your Gemini API key first');return}
@@ -244,42 +316,55 @@ async function startLive(){
  let mic;
  try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}
  catch(e){$('st').textContent='Mic blocked ('+e.message+').';return}
- const L=live={mic,ws:null,inCtx:null,outCtx:null,node:null,src:null,next:0,srcs:[],ready:false,uBub:null,mBub:null,uTxt:'',mTxt:'',variant:0,gotSetup:false,closing:false};
- msgs=[];$('chat').innerHTML='';
+ const L=live={retries:0,everSetup:false,greeted:false,handle:null,wl:null,mic,ws:null,uStart:0,uLast:0,pauses:0,inCtx:null,outCtx:null,node:null,src:null,next:0,srcs:[],ready:false,uBub:null,mBub:null,uTxt:'',mTxt:'',variant:0,gotSetup:false,closing:false};
+ msgs=[];persist();$('chat').innerHTML='';
+ try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{L.wl=w}).catch(()=>{})}catch(e){}
  $('live').className='on';$('live').textContent='\u23f9 Stop live conversation';
  $('st').textContent='Connecting to live mode...';
  openLive(L)}
 function openLive(L){
  const ws=new WebSocket(LIVE_URL+encodeURIComponent(S.key));L.ws=ws;L.gotSetup=false;
  ws.onopen=()=>{
-  const setup={model:'models/'+LIVE_MODEL,systemInstruction:{parts:[{text:liveSys()}]},inputAudioTranscription:{},outputAudioTranscription:{}};
+  const setup={model:'models/'+liveModelName(),systemInstruction:{parts:[{text:liveSys()}]},inputAudioTranscription:{},outputAudioTranscription:{}};
   const speech={speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Kore'}}}};
-  // documented in the API reference: generationConfig.responseModalities. The quick-start example shows it at top level; try that if the server rejects the first form.
-  if(L.variant==0)setup.generationConfig={responseModalities:['AUDIO'],...speech};
-  else{setup.responseModalities=['AUDIO'];setup.speechConfig=speech.speechConfig}
+  // variant 0: documented generationConfig form + session resumption + context compression.
+  // variant 1: top-level responseModalities form (quick-start style). variant 2: minimal setup without the optional stability fields.
+  if(L.variant==1){setup.responseModalities=['AUDIO'];setup.speechConfig=speech.speechConfig}
+  else setup.generationConfig={responseModalities:['AUDIO'],...speech};
+  if(L.variant<2){setup.sessionResumption=L.handle?{handle:L.handle}:{};setup.contextWindowCompression={slidingWindow:{}}}
+  clearTimeout(L.setupTimer);L.setupTimer=setTimeout(()=>{if(live===L&&!L.gotSetup){try{ws.close()}catch(e){}}},12000);
   ws.send(JSON.stringify({setup}))};
  ws.onmessage=async ev=>{
   let d=ev.data;if(d instanceof Blob)d=await d.text();
   let m;try{m=JSON.parse(d)}catch(e){return}
   if(live!==L)return;
-  if(m.setupComplete){L.gotSetup=true;startCapture(L);ws.send(JSON.stringify({realtimeInput:{text:'Start the session: greet me in one sentence and ask the first question.'}}));$('st').textContent='Live: speak any time. Use headphones. Tap Stop to end.';return}
-  if(m.goAway){$('st').textContent='Live session will end soon (Google limits audio sessions to about 15 minutes). Press End session to save progress.'}
+  if(m.setupComplete){L.gotSetup=true;L.everSetup=true;L.retries=0;clearTimeout(L.setupTimer);if(!L.node)startCapture(L);
+   if(!L.greeted){L.greeted=true;ws.send(JSON.stringify({realtimeInput:{text:'Start the session: greet me in one sentence and ask the first question.'}}))}
+   else if(!L.handle){ws.send(JSON.stringify({realtimeInput:{text:'The connection dropped for a moment. Continue naturally with a short question.'}}))}
+   $('st').textContent='Live: speak any time. Use headphones. Tap Stop to end.';return}
+  if(m.sessionResumptionUpdate&&m.sessionResumptionUpdate.newHandle&&m.sessionResumptionUpdate.resumable!==false)L.handle=m.sessionResumptionUpdate.newHandle;
+  if(m.goAway){if(L.handle){$('st').textContent='Refreshing the live connection...';L.refresh=true;try{ws.close()}catch(e){}}else $('st').textContent='Live session will end soon (Google limits audio sessions). Press End session to save progress.'}
   const c=m.serverContent;if(!c)return;
   if(c.interrupted){livestop(L)}
-  if(c.inputTranscription&&c.inputTranscription.text){if(L.mBub)finishModel(L);L.uTxt+=c.inputTranscription.text;if(!L.uBub)L.uBub=add('u','');L.uBub.textContent=L.uTxt}
+  if(c.inputTranscription&&c.inputTranscription.text){if(L.mBub)finishModel(L);{const n=Date.now();if(!L.uStart)L.uStart=n;else if(n-L.uLast>1500)L.pauses++;L.uLast=n}L.uTxt+=c.inputTranscription.text;if(!L.uBub)L.uBub=add('u','');L.uBub.textContent=L.uTxt}
   if(c.modelTurn&&c.modelTurn.parts)for(const p of c.modelTurn.parts){if(p.inlineData&&p.inlineData.data){if(L.uBub)finishUser(L);playChunk(L,p.inlineData.data)}}
   if(c.outputTranscription&&c.outputTranscription.text){if(L.uBub)finishUser(L);L.mTxt+=c.outputTranscription.text;if(!L.mBub)L.mBub=add('a','');L.mBub.textContent=L.mTxt}
   if(c.turnComplete){if(L.uBub)finishUser(L);finishModel(L)}
  };
  ws.onerror=()=>{};
  ws.onclose=ev=>{
-  if(live!==L)return;
-  if(!L.gotSetup&&L.variant==0&&!L.closing){L.variant=1;openLive(L);return}
-  if(!L.gotSetup){stopLive('Live mode could not start: '+(ev.reason||('connection closed, code '+ev.code))+'. Check the key and try again; the normal tap-to-speak mode still works.');return}
-  stopLive('Live session ended'+(ev.reason?': '+ev.reason:'')+'. Press End session to update your level and plan, or start live again.')};
+  clearTimeout(L.setupTimer);
+  if(live!==L||L.closing)return;
+  if(L.everSetup){
+   if(L.retries<4){L.retries++;L.gotSetup=false;$('st').textContent=(L.refresh?'Refreshing':'Connection lost, reconnecting')+' ('+L.retries+'/4)...';L.refresh=false;
+    if(L.uTxt)finishUser(L);if(L.mTxt)finishModel(L);livestop(L);
+    setTimeout(()=>{if(live===L&&!L.closing)openLive(L)},600*L.retries);return}
+   stopLive('Live connection dropped and could not be restored. Press End session to assess what you said so far, or start live again.');return}
+  if(!L.gotSetup&&L.variant<2){L.variant++;openLive(L);return}
+  stopLive('Live mode could not start: '+(ev.reason||('connection closed, code '+ev.code))+'. Check the key and the live model name in Settings; the normal tap-to-speak mode still works.')};
 }
-function finishUser(L){if(L.uTxt.trim())msgs.push({role:'user',t:L.uTxt.trim(),tr:L.uTxt.trim()});L.uTxt='';L.uBub=null}
-function finishModel(L){if(L.mTxt.trim())msgs.push({role:'model',t:L.mTxt.trim()});L.mTxt='';L.mBub=null}
+function finishUser(L){const t=L.uTxt.trim();if(t){const dur=L.uStart?Math.max(1,(L.uLast-L.uStart)/1000+1):0;msgs.push({role:'user',t,tr:t,dur,words:wordsOf(t).length,pauses:L.pauses,live:true})}L.uTxt='';L.uBub=null;L.uStart=0;L.uLast=0;L.pauses=0}
+function finishModel(L){if(L.mTxt.trim())msgs.push({role:'model',t:L.mTxt.trim()});L.mTxt='';L.mBub=null;persist()}
 function livestop(L){for(const s of L.srcs){try{s.stop()}catch(e){}}L.srcs=[];L.next=0}
 function playChunk(L,b){
  if(!L.outCtx){L.outCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:24000})}
@@ -307,9 +392,10 @@ function stopLive(msg){
  try{L.mic.getTracks().forEach(t=>t.stop())}catch(e){}
  livestop(L);try{L.ws&&L.ws.close()}catch(e){}
  try{L.inCtx&&L.inCtx.close();L.outCtx&&L.outCtx.close()}catch(e){}
- if(L.uTxt)finishUser(L);if(L.mTxt)finishModel(L);
+ try{L.wl&&L.wl.release()}catch(e){}clearTimeout(L.setupTimer);
+ if(L.uTxt)finishUser(L);if(L.mTxt)finishModel(L);persist();
  $('live').className='';$('live').textContent='\ud83c\udfa7 Live conversation (beta)';
  if(msg)$('st').textContent=msg}
 $('live').onclick=()=>{live?stopLive('Live conversation stopped. Press End session to update your level and plan.'):startLive()};
-render();
+render();renderReport(S.lastReport);restore();
 </script></body></html>
